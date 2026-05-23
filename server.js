@@ -53,15 +53,28 @@ app.post('/create-payment', async (req, res) => {
     qrDataUrl = await QRCode.toDataURL(paymentData);
   }
 
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 menit
+  
   orders.set(orderId, {
     deviceId,
     amount: amount || 5000,
     status: 'pending',
     purchaseType: purchaseType || 'token',
-    createdAt: new Date().toISOString()
+    createdAt,
+    expiresAt
   });
 
-  res.json({ orderId, qrDataUrl, amount: amount || 5000 });
+  // Auto reject setelah 10 menit
+  setTimeout(() => {
+    const order = orders.get(orderId);
+    if (order && order.status === 'pending') {
+      order.status = 'rejected';
+      orders.set(orderId, order);
+    }
+  }, 10 * 60 * 1000);
+
+  res.json({ orderId, qrDataUrl, amount: amount || 5000, expiresAt });
 });
 
 // admin: list orders
@@ -86,6 +99,26 @@ app.post('/admin/accept', async (req, res) => {
   orders.set(orderId, order);
 
   res.json({ success: true, token });
+});
+
+// admin: reject payment
+app.post('/admin/reject', (req, res) => {
+  const { orderId } = req.body;
+  const order = orders.get(orderId);
+  if (!order) return res.status(400).json({ error: 'Order tidak ditemukan' });
+  
+  order.status = 'rejected';
+  orders.set(orderId, order);
+  res.json({ success: true });
+});
+
+// admin: delete order
+app.post('/admin/delete', (req, res) => {
+  const { orderId } = req.body;
+  if (!orders.has(orderId)) return res.status(400).json({ error: 'Order tidak ditemukan' });
+  
+  orders.delete(orderId);
+  res.json({ success: true });
 });
 
 // check order status (used by client polling)

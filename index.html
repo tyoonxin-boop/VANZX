@@ -90,6 +90,30 @@
         currentOrderId = data.orderId;
         document.getElementById('qrImage').src = data.qrDataUrl;
         show('qrSection', true); show('tokenSection', false);
+        
+        // Hitung waktu tersisa
+        const expiresAt = new Date(data.expiresAt);
+        const countdownDiv = document.createElement('div');
+        countdownDiv.id = 'countdown';
+        countdownDiv.style.marginTop = '12px';
+        document.getElementById('qrSection').appendChild(countdownDiv);
+        
+        function updateCountdown() {
+          const now = Date.now();
+          const remaining = expiresAt - now;
+          if (remaining <= 0) {
+            countdownDiv.textContent = 'Waktu habis';
+            show('qrSection', false);
+            show('tokenSection', false);
+          } else {
+            const minutes = Math.floor(remaining / 60000);
+            const seconds = Math.floor((remaining % 60000) / 1000);
+            countdownDiv.textContent = 'Waktu: ' + minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
+          }
+        }
+        updateCountdown();
+        const countdownInterval = setInterval(updateCountdown, 1000);
+        
         // mulai polling status
         if (pollInterval) clearInterval(pollInterval);
         pollInterval = setInterval(async () => {
@@ -99,6 +123,12 @@
             document.getElementById('tokenValue').textContent = st.token;
             show('tokenSection', true);
             show('qrSection', false);
+          } else if (st && st.status === 'rejected') {
+            clearInterval(pollInterval);
+            clearInterval(countdownInterval);
+            show('qrSection', false);
+            show('tokenSection', false);
+            alert('Pembayaran ditolak oleh admin');
           }
         }, 3000);
       });

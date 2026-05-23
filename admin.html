@@ -16,17 +16,34 @@
       const res = await fetch('/admin/orders');
       const data = await res.json();
       const container = document.getElementById('list');
-      container.innerHTML = data.orders.map(o => `
-        <div style="border:1px solid #ddd;padding:10px;margin-bottom:8px;">
+      container.innerHTML = data.orders.map(o => {
+        let countdown = '';
+        if (o.status === 'pending' && o.expiresAt) {
+          const remaining = new Date(o.expiresAt) - Date.now();
+          if (remaining > 0) {
+            const minutes = Math.floor(remaining / 60000);
+            const seconds = Math.floor((remaining % 60000) / 1000);
+            countdown = `<div style="color:#f44336;font-weight:bold;margin-top:4px;">Sisa waktu: ${minutes}:${(seconds < 10 ? '0' : '')}${seconds}</div>`;
+          } else {
+            countdown = `<div style="color:#f44336;font-weight:bold;margin-top:4px;">Waktu habis</div>`;
+          }
+        }
+        return `
+        <div style="border:1px solid #ddd;padding:10px;margin-bottom:8px;position:relative;">
+          <button class="delete" data-id="${o.orderId}" style="position:absolute;top:8px;right:8px;background:#ff4444;color:white;border:none;border-radius:4px;width:24px;height:24px;cursor:pointer;font-size:14px;">✕</button>
           <div><strong>${o.orderId}</strong> — Rp ${o.amount} — ${o.status}</div>
           <div>Device: ${o.deviceId} — type: ${o.purchaseType || ''}</div>
           <div>Created: ${o.createdAt}</div>
+          ${countdown}
           <div style="margin-top:8px;">
-            ${o.status === 'pending' ? `<button data-id="${o.orderId}" class="accept">Accept</button>` : `Token: ${o.token || '-'}`}
+            ${o.status === 'pending' ? `<button data-id="${o.orderId}" class="accept" style="background:#4CAF50;color:white;padding:6px 12px;border:none;border-radius:4px;cursor:pointer;margin-right:4px;">Accept</button> <button data-id="${o.orderId}" class="reject" style="background:#f44336;color:white;padding:6px 12px;border:none;border-radius:4px;cursor:pointer;">Reject</button>` : `Token: ${o.token || '-'}`}
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
       document.querySelectorAll('.accept').forEach(b => b.addEventListener('click', accept));
+      document.querySelectorAll('.reject').forEach(b => b.addEventListener('click', reject));
+      document.querySelectorAll('.delete').forEach(b => b.addEventListener('click', deleteOrder));
     }
 
     async function accept(e) {
@@ -43,8 +60,34 @@
       }
     }
 
+    async function reject(e) {
+      const id = e.target.dataset.id;
+      const res = await fetch('/admin/reject', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ orderId: id })
+      });
+      if (res.ok) {
+        alert('Pembayaran ditolak');
+        load();
+      } else {
+        alert('Gagal reject');
+      }
+    }
+
+    async function deleteOrder(e) {
+      const id = e.target.dataset.id;
+      if (!confirm('Hapus order ini?')) return;
+      const res = await fetch('/admin/delete', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ orderId: id })
+      });
+      if (res.ok) {
+        load();
+      } else {
+        alert('Gagal hapus');
+      }
+    }
+
     load();
-    setInterval(load, 5000);
+    setInterval(load, 1000);
   </script>
 </body>
 </html>
