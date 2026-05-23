@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Rental WiFi</title>
+</head>
+<body>
+  <div class="container">
+    <nav style="display:flex;gap:8px;justify-content:center;margin-bottom:12px;">
+      <button id="buyTokenBtn" class="menu-btn active">Beli Token</button>
+      <button id="buyLoginBtn" class="menu-btn">Login</button>
+    </nav>
+
+    <h1 id="pageTitle">Beli Token WiFi</h1>
+
+    <div id="buyTokenPanel">
+      <p>Pilih Harga:</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+        <button class="price-btn" data-amount="2000">Rp 2.000</button>
+        <button class="price-btn" data-amount="3000">Rp 3.000</button>
+        <button class="price-btn" data-amount="4000">Rp 4.000</button>
+        <button class="price-btn" data-amount="5000">Rp 5.000</button>
+      </div>
+      <div id="qrSection" class="hidden" style="margin-top:12px;">
+        <p id="qrInstr">Scan QR lalu tunggu persetujuan admin.</p>
+        <img id="qrImage" alt="QR Code Pembayaran">
+        <div id="waiting" style="margin-top:8px;">Menunggu persetujuan admin...</div>
+      </div>
+      <div id="tokenSection" class="hidden" style="margin-top:12px;">
+        <p>Token WiFi Anda:</p>
+        <div id="tokenValue" class="token-value"></div>
+      </div>
+    </div>
+
+    <div id="loginPanel" class="hidden">
+      <form id="loginForm">
+        <label for="loginToken">Masukkan Token</label>
+        <input id="loginToken" name="token" type="text" placeholder="Token Anda" required>
+        <button type="submit">Login</button>
+      </form>
+      <div id="loginResult" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const deviceIdKey = 'wifiDeviceId';
+    function getDeviceId() {
+      let id = localStorage.getItem(deviceIdKey);
+      if (!id) {
+        id = crypto.randomUUID ? crypto.randomUUID() : 'dev-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem(deviceIdKey, id);
+      }
+      return id;
+    }
+
+    function show(id, val) { document.getElementById(id).classList.toggle('hidden', !val); }
+
+    const buyTokenBtn = document.getElementById('buyTokenBtn');
+    const buyLoginBtn = document.getElementById('buyLoginBtn');
+    const pageTitle = document.getElementById('pageTitle');
+    const buyTokenPanel = document.getElementById('buyTokenPanel');
+    const loginPanel = document.getElementById('loginPanel');
+
+    buyTokenBtn.addEventListener('click', () => {
+      buyTokenBtn.classList.add('active'); buyLoginBtn.classList.remove('active');
+      pageTitle.textContent = 'Beli Token WiFi';
+      show('buyTokenPanel', true); show('loginPanel', false);
+    });
+
+    buyLoginBtn.addEventListener('click', () => {
+      buyLoginBtn.classList.add('active'); buyTokenBtn.classList.remove('active');
+      pageTitle.textContent = 'Login';
+      show('buyTokenPanel', false); show('loginPanel', true);
+    });
+
+    let currentOrderId = null;
+    let pollInterval = null;
+
+    document.querySelectorAll('.price-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const amount = Number(btn.dataset.amount);
+        const res = await fetch('/create-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: getDeviceId(), amount, purchaseType: 'token' })
+        });
+        if (!res.ok) { alert('Gagal membuat pembayaran'); return; }
+        const data = await res.json();
+        currentOrderId = data.orderId;
+        document.getElementById('qrImage').src = data.qrDataUrl;
+        show('qrSection', true); show('tokenSection', false);
+        // mulai polling status
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(async () => {
+          const st = await fetch('/order-status/' + currentOrderId).then(r => r.json()).catch(()=>null);
+          if (st && st.status === 'paid' && st.token) {
+            clearInterval(pollInterval);
+            document.getElementById('tokenValue').textContent = st.token;
+            show('tokenSection', true);
+            show('qrSection', false);
+          }
+        }, 3000);
+      });
+    });
+
+    // login using token
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = document.getElementById('loginToken').value.trim();
+      if (!token) return;
+      const res = await fetch('/use-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token })
+      });
+      const data = await res.json();
+      const out = document.getElementById('loginResult');
+      if (res.ok && data.success) out.textContent = 'Login berhasil.';
+      else out.textContent = 'Token tidak valid.';
+    });
+  </script>
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      background-image: url('ff-backround.jpg');
+      background-size: cover; background-position: center center; background-repeat: no-repeat;
+      min-height: 100vh; display: flex; justify-content: center; align-items: center;
+    }
+    .container { background: rgba(255,255,255,0.95); padding:24px; border-radius:12px; width:min(420px,95%); text-align:center;}
+    nav .menu-btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; background:#f0f0f0;}
+    nav .menu-btn.active { background:#007bff; color:#fff; }
+    .hidden { display:none; }
+    #qrImage { max-width:100%; margin:12px 0; }
+    .token-value { margin-top:12px; padding:12px; background:#f1f1f1; border-radius:8px; font-weight:700; }
+    .price-btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; background:#eee; }
+  </style>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Admin - Payments</title>
+</head>
+<body>
+  <div style="padding:20px;font-family:Arial,Helvetica,sans-serif;">
+    <h2>Admin - Monitor Pembayaran</h2>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    async function load() {
+      const res = await fetch('/admin/orders');
+      const data = await res.json();
+      const container = document.getElementById('list');
+      container.innerHTML = data.orders.map(o => `
+        <div style="border:1px solid #ddd;padding:10px;margin-bottom:8px;">
+          <div><strong>${o.orderId}</strong> — Rp ${o.amount} — ${o.status}</div>
+          <div>Device: ${o.deviceId} — type: ${o.purchaseType || ''}</div>
+          <div>Created: ${o.createdAt}</div>
+          <div style="margin-top:8px;">
+            ${o.status === 'pending' ? `<button data-id="${o.orderId}" class="accept">Accept</button>` : `Token: ${o.token || '-'}`}
+          </div>
+        </div>
+      `).join('');
+      document.querySelectorAll('.accept').forEach(b => b.addEventListener('click', accept));
+    }
+
+    async function accept(e) {
+      const id = e.target.dataset.id;
+      const res = await fetch('/admin/accept', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ orderId: id })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        alert('Accepted. Token: ' + data.token);
+        load();
+      } else {
+        alert('Gagal accept');
+      }
+    }
+
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>
